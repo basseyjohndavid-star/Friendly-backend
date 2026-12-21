@@ -1,0 +1,27 @@
+{
+  "name": "freendly-backend",
+  "version": "1.0.0",
+  "description": "Freendly backend prototype (Node + Fastify + Drizzle + Redis + Socket.IO)",
+  "main": "dist/index.js",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "db:push": "drizzle-kit push"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "drizzle-orm": "^0.30.10",
+    "fastify": "^4.26.2",
+    "ioredis": "^5.4.1",
+    "pg": "^8.11.3",
+    "socket.io": "^4.7.5"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.30",
+    "@types/pg": "^8.11.4",
+    "drizzle-kit": "^0.20.14",
+    "tsx": "^4.7.1",
+    "typescript": "^5.4.3"
+  }
+}
