@@ -1,0 +1,62 @@
+import 'dotenv/config';
+import { pool } from './index';
+
+/**
+ * Idempotent schema bootstrap so a fresh Railway Postgres volume works on first boot.
+ * Keep this in sync with src/db/schema.ts. For long-lived production use,
+ * switch to drizzle-kit migrations once the schema stabilises.
+ */
+const SCHEMA_SQL = `
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
+CREATE TABLE IF NOT EXISTS users (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  display_name text NOT NULL,
+  email text NOT NULL UNIQUE,
+  password_hash text NOT NULL,
+  date_of_birth text NOT NULL,
+  age_group text NOT NULL,
+  is_verified boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS conversations (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_a_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  user_b_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  ended_at timestamptz
+);
+
+CREATE TABLE IF NOT EXISTS messages (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  conversation_id uuid NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  sender_id text NOT NULL,
+  text text NOT NULL,
+  client_idempotency_key text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS messages_conversation_created_idx ON messages (conversation_id, created_at);
+CREATE INDEX IF NOT EXISTS conversations_user_a_idx ON conversations (user_a_id);
+CREATE INDEX IF NOT EXISTS conversations_user_b_idx ON conversations (user_b_id);
+`;
+
+export async function runMigrations(): Promise<void> {
+  await pool.query(SCHEMA_SQL);
+}
+
+if (require.main === module) {
+  runMigrations()
+    .then(async () => {
+      console.log('Database schema is up to date');
+      await pool.end();
+    })
+    .catch(async (error) => {
+      console.error('Database migration failed:', error);
+      await pool.end().catch(() => undefined);
+      process.exit(1);
+    });
+}

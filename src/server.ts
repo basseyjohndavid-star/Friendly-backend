@@ -1,30 +1,83 @@
-import Fastify from 'fastify';
-import { registerUser } from './services/auth';
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
+import cors from '@fastify/cors';
 
-export function buildServer() {
+import { pool } from './db';
+import { HttpError } from './errors';
+import { loginUser, registerUser } from './services/auth';
+import { firstZodError, loginSchema, registerSchema } from './validation';
+
+function parseOrigins(): string[] {
+  return (process.env.CORS_ORIGIN ?? '*')
+    .split(',')
+    .map((value) => value.trim())
+    .filter(Boolean);
+}
+
+function sendError(request: FastifyRequest, reply: FastifyReply, error: unknown, fallback: string) {
+  if (error instanceof HttpError) {
+    return reply.code(error.statusCode).send({ success: false, error: error.message });
+  }
+  request.log.error(error);
+  return reply.code(500).send({ success: false, error: fallback });
+}
+
+export function buildServer(): FastifyInstance {
   const fastify = Fastify({ logger: true });
+  const allowedOrigins = parseOrigins();
 
-  fastify.get('/health', async () => ({ status: 'ok' }));
-
-  // ---- Auth routes ----
-  fastify.post('/auth/register', async (request, reply) => {
-    try {
-      const { displayName, email, password, dateOfBirth } = request.body as RegisterPayload;
-      const user = await registerUser({ displayName, email, password, dateOfBirth });
-      return {
-        success: true,
-        user: {
-          id: user.id,
-          displayName: user.displayName,
-          email: user.email,
-        },
-      };
-    } catch (err: any) {
-      if (err?.status) {
-        return reply.code(err.status).send({ success: false, error: err.message });
+  fastify.register(cors, {
+    origin: (origin, callback) => {
+      if (!origin || allowedOrigins.includes('*') || allowedOrigins.includes(origin)) {
+        callback(null, true);
+        return;
       }
-      fastify.log.error(err);
-      return reply.code(500).send({ success: false, error: 'Internal server error' });
+      callback(null, false);
+    },
+    methods: ['GET', 'POST', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
+  });
+
+  fastify.get('/health', async (_request, reply) => {
+    try {
+      await pool.query('select 1');
+      return { status: 'ok', service: 'freendly-backend' };
+    } catch (error) {
+      fastify.log.error(error);
+      return reply.code(503).send({ status: 'error', service: 'freendly-backend' });
+    }
+  });
+
+  fastify.post('/auth/register', async (request, reply) => {
+    const parsed = registerSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({
+        success: false,
+        error: firstZodError(parsed.error, 'Invalid registration details'),
+      });
+    }
+
+    try {
+      const result = await registerUser(parsed.data);
+      return reply.code(201).send({ success: true, user: result.user, token: result.token });
+    } catch (error) {
+      return sendError(request, reply, error, 'Registration failed');
+    }
+  });
+
+  fastify.post('/auth/login', async (request, reply) => {
+    const parsed = loginSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({
+        success: false,
+        error: firstZodError(parsed.error, 'Invalid login details'),
+      });
+    }
+
+    try {
+      const result = await loginUser(parsed.data);
+      return reply.code(200).send({ success: true, user: result.user, token: result.token });
+    } catch (error) {
+      return sendError(request, reply, error, 'Login failed');
     }
   });
 

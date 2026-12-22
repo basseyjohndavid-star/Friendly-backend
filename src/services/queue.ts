@@ -1,7 +1,15 @@
 import Redis from 'ioredis';
 import { ConversationPurpose, InterestTag } from '../types';
 
-const redis = new Redis(process.env.REDIS_URL ?? 'redis://localhost:6379');
+const redis = new Redis(process.env.REDIS_URL ?? 'redis://localhost:6379', {
+  lazyConnect: true,
+  maxRetriesPerRequest: 2,
+  connectTimeout: 5000,
+});
+
+redis.on('error', (error) => {
+  console.error('Redis connection error:', error.message);
+});
 
 export async function enqueueUser(
   userId: string,

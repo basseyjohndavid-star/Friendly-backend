@@ -2,26 +2,36 @@ import { pgTable, uuid, text, timestamp, boolean } from 'drizzle-orm/pg-core';
 
 export const users = pgTable('users', {
   id: uuid('id').primaryKey().defaultRandom(),
-  username: text('username').notNull().unique(),
-  isVerified: boolean('is_verified').default(false),
-  ageGroup: text('age_group'),
-  createdAt: timestamp('created_at').defaultNow(),
+  displayName: text('display_name').notNull(),
+  email: text('email').notNull().unique(),
+  passwordHash: text('password_hash').notNull(),
+  dateOfBirth: text('date_of_birth').notNull(),
+  ageGroup: text('age_group').notNull(),
+  isVerified: boolean('is_verified').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
 export const conversations = pgTable('conversations', {
   id: uuid('id').primaryKey().defaultRandom(),
-  userAId: uuid('user_a_id').notNull(),
-  userBId: uuid('user_b_id').notNull(),
-  createdAt: timestamp('created_at').defaultNow(),
-  endedAt: timestamp('ended_at'),
+  userAId: uuid('user_a_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  userBId: uuid('user_b_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  endedAt: timestamp('ended_at', { withTimezone: true }),
 });
 
 export const messages = pgTable('messages', {
   id: uuid('id').primaryKey().defaultRandom(),
-  conversationId: uuid('conversation_id').references(() => conversations.id).notNull(),
+  conversationId: uuid('conversation_id')
+    .notNull()
+    .references(() => conversations.id, { onDelete: 'cascade' }),
   senderId: text('sender_id').notNull(),
   text: text('text').notNull(),
   clientIdempotencyKey: text('client_idempotency_key'),
-  createdAt: timestamp('created_at').defaultNow(),
-  expiresAt: timestamp('expires_at').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
 });
