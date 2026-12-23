@@ -37,6 +37,12 @@ export function buildServer(): FastifyInstance {
     allowedHeaders: ['Content-Type', 'Authorization'],
   });
 
+  fastify.get('/', async () => ({
+    name: 'Freendly API',
+    status: 'ok',
+    health: '/health',
+  }));
+
   fastify.get('/health', async (_request, reply) => {
     try {
       await pool.query('select 1');

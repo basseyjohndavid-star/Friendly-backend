@@ -11,7 +11,11 @@ if (!connectionString) {
 
 export const pool = new Pool({
   connectionString,
-  ssl: process.env.DATABASE_SSL === 'true' ? { rejectUnauthorized: false } : undefined,
+  ...(process.env.DATABASE_SSL === 'true' ? { ssl: { rejectUnauthorized: false } } : {}),
+});
+
+pool.on('error', (error) => {
+  console.error('Unexpected Postgres pool error:', error.message);
 });
 
 export const db = drizzle(pool, { schema });
