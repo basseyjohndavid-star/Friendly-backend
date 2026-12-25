@@ -10,6 +10,11 @@ export const users = pgTable('users', {
   isVerified: boolean('is_verified').notNull().default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  // NEW columns for settings
+  notifications: boolean('notifications').notNull().default(true),
+  privacyMode: text('privacy_mode').notNull().default('public'),
+  // NEW column for avatar URL
+  avatarUrl: text('avatar_url'),
 });
 
 export const conversations = pgTable('conversations', {
@@ -32,6 +37,18 @@ export const messages = pgTable('messages', {
   senderId: text('sender_id').notNull(),
   text: text('text').notNull(),
   clientIdempotencyKey: text('client_idempotency_key'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+});
+
+// NEW: stories table
+export const stories = pgTable('stories', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  type: text('type').notNull().$type<'text' | 'voice'>(),
+  content: text('content').notNull(), // URI for voice, text string for text
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
 });
