@@ -32,13 +32,3 @@ export async function getPresignedUrl(userId: string, expiryMinutes = 15): Promi
 
   return { url: presignedUrl, key };
 }
-
-// Export a simple helper for the frontend to call
-export async function handler(request: any, reply: any) {
-  const { userId } = request.body as { userId: string };
-  if (!userId) {
-    return reply.code(400).send({ success: false, error: 'userId required' });
-  }
-  const result = await getPresignedUrl(userId);
-  return reply.send({ success: true, url: result.url, key: result.key });
-}

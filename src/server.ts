@@ -8,7 +8,10 @@ import { loginUser, registerUser } from './services/auth';
 import { firstZodError, loginSchema, registerSchema } from './validation';
 import { createStory, getUserStories } from './services/stories';
 import { getOrCreateConversation, reportMessage } from './services/conversations';
-import { handler as avatarHandler } from './services/avatar';
+import { getPresignedUrl } from './services/avatar';
+import { createCallToken } from './services/call';
+import { isUuid, requireMember, requireSameAgeGroup, requireUser } from './guard';
+import { eq } from 'drizzle-orm';
 
 function parseOrigins(): string[] {
   return (process.env.CORS_ORIGIN ?? '*')
@@ -91,67 +94,76 @@ export function buildServer(): FastifyInstance {
     }
   });
 
-  // NEW: Stories routes
-  fastify.post('/stories', async (request, reply) => {
-    const { userId, type, content } = request.body as {
-      userId: string;
-      type: 'text' | 'voice';
-      content: string;
+  // Everything below needs a login token. The caller's id always comes from the token.
+  const guarded = (handler: (userId: string, request: FastifyRequest) => Promise<object>) =>
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        return await handler(requireUser(request.headers.authorization), request);
+      } catch (error) {
+        return sendError(request, reply, error, 'Request failed');
+      }
     };
-    const story = await createStory(userId, type, content);
-    return { success: true, story };
-  });
+  const body = (request: FastifyRequest) => (request.body ?? {}) as Record<string, string | undefined>;
 
-  fastify.get('/stories', async (request, reply) => {
-    const { userId } = request.query as { userId?: string };
-    if (!userId) {
-      return reply.code(400).send({ success: false, error: 'userId required' });
+  fastify.post('/stories', guarded(async (userId, request) => {
+    const { type, content } = body(request);
+    if ((type !== 'text' && type !== 'voice') || !content) {
+      throw new HttpError(400, 'type and content required');
     }
-    const storiesList = await getUserStories(userId);
-    return { success: true, stories: storiesList };
-  });
+    return { success: true, story: await createStory(userId, type, content) };
+  }));
 
-  // NEW: Conversation routes
-  fastify.post('/conversations', async (request, reply) => {
-    const { userAId, userBId } = request.body as { userAId: string; userBId: string };
-    if (!userAId || !userBId) {
-      return reply.code(400).send({ success: false, error: 'userAId and userBId required' });
-    }
-    const conversation = await getOrCreateConversation(userAId, userBId);
-    return { success: true, conversation };
-  });
+  fastify.get('/stories', guarded(async (userId, request) => {
+    const owner = (request.query as { userId?: string }).userId ?? userId;
+    if (!isUuid(owner)) throw new HttpError(400, 'Invalid userId');
+    return { success: true, stories: await getUserStories(owner) };
+  }));
+
+  fastify.post('/conversations', guarded(async (userId, request) => {
+    const { userBId } = body(request);
+    if (!isUuid(userBId) || userBId === userId) throw new HttpError(400, 'userBId required');
+    await requireSameAgeGroup(userId, userBId);
+    return { success: true, conversation: await getOrCreateConversation(userId, userBId) };
+  }));
+
+  fastify.post('/conversations/:id/call-token', guarded(async (userId, request) => {
+    const { id } = request.params as { id: string };
+    const conversation = await requireMember(id, userId);
+    if (conversation.endedAt) throw new HttpError(410, 'This conversation has ended');
+    await requireSameAgeGroup(conversation.userAId, conversation.userBId);
+    return { success: true, ...(await createCallToken(conversation.id, userId)) };
+  }));
 
   // Message sending route (adds expiresAt = now + 24h)
-  fastify.post('/messages', async (request, reply) => {
-    const { conversationId, senderId, text } = request.body as {
-      conversationId: string;
-      senderId: string;
-      text: string;
-    };
-    if (!conversationId || !senderId || !text) {
-      return reply.code(400).send({ success: false, error: 'conversationId, senderId, and text are required' });
-    }
+  fastify.post('/messages', guarded(async (userId, request) => {
+    const { conversationId, text } = body(request);
+    if (!conversationId || !text) throw new HttpError(400, 'conversationId and text are required');
+    await requireMember(conversationId, userId);
     const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
     const [newMessage] = await db
       .insert(messages)
-      .values({ conversationId, senderId, text, expiresAt })
+      .values({ conversationId, senderId: userId, text, expiresAt })
       .returning();
     return { success: true, message: newMessage };
-  });
+  }));
 
-  // Report a message
-  fastify.post('/messages/:id/report', async (request, reply) => {
+  fastify.post('/messages/:id/report', guarded(async (userId, request) => {
     const { id } = request.params as { id: string };
-    const { reason } = request.body as { reason: string };
-    if (!reason) {
-      return reply.code(400).send({ success: false, error: 'reason required' });
-    }
-    await reportMessage(id, '<reporter>', reason); // reporterId could be extracted from JWT later
+    const { reason } = body(request);
+    if (!reason) throw new HttpError(400, 'reason required');
+    const [message] = isUuid(id)
+      ? await db.select().from(messages).where(eq(messages.id, id)).limit(1)
+      : [];
+    if (!message) throw new HttpError(404, 'Message not found');
+    await requireMember(message.conversationId, userId);
+    await reportMessage(id, userId, reason);
     return { success: true };
-  });
+  }));
 
-  // NEW: Avatar upload presign URL route
-  fastify.post('/avatar/presign', avatarHandler);
+  fastify.post('/avatar/presign', guarded(async (userId) => ({
+    success: true,
+    ...(await getPresignedUrl(userId)),
+  })));
 
   return fastify;
 }

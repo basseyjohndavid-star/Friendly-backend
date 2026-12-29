@@ -2,13 +2,28 @@ import { Server, Socket } from 'socket.io';
 import { randomUUID } from 'crypto';
 import { db } from '../db';
 import { messages } from '../db/schema';
+import { requireMember, verifyToken } from '../guard';
 
 export function attachChatIO(io: Server) {
+  io.use((socket, next) => {
+    try {
+      socket.data.userId = verifyToken(socket.handshake.auth?.token);
+      next();
+    } catch (error) {
+      next(error as Error);
+    }
+  });
+
   io.on('connection', (socket: Socket) => {
     console.log('user connected:', socket.id);
 
-    socket.on('join-conversation', (conversationId: string) => {
-      socket.join(`room:${conversationId}`);
+    socket.on('join-conversation', async (conversationId: string) => {
+      try {
+        await requireMember(conversationId, socket.data.userId);
+        socket.join(`room:${conversationId}`);
+      } catch (error) {
+        console.error('join-conversation refused:', (error as Error).message);
+      }
     });
 
     socket.on(
@@ -16,13 +31,14 @@ export function attachChatIO(io: Server) {
       async (payload: { conversationId: string; text: string; clientIdempotencyKey?: string }, ack?: (res: unknown) => void) => {
         try {
           const { conversationId, text, clientIdempotencyKey } = payload;
+          await requireMember(conversationId, socket.data.userId);
           const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
           const [msg] = await db
             .insert(messages)
             .values({
               id: randomUUID(),
               conversationId,
-              senderId: socket.id,
+              senderId: socket.data.userId,
               text,
               clientIdempotencyKey: clientIdempotencyKey ?? randomUUID(),
               expiresAt,
@@ -31,7 +47,7 @@ export function attachChatIO(io: Server) {
 
           io.to(`room:${conversationId}`).emit('receive-message', {
             id: msg.id,
-            sender: socket.id,
+            sender: socket.data.userId,
             text: msg.text,
             createdAt: msg.createdAt,
           });
