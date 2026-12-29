@@ -1,7 +1,7 @@
 {
   "name": "freendly-backend",
   "version": "1.0.0",
-  "description": "Freendly backend (Node + Fastify + Drizzle + PostgreSQL + Redis + Socket.IO)",
+  "description": "Freendly backend (Node + Fastify + Drizzle + PostgreSQL + Socket.IO)",
   "main": "dist/index.js",
   "scripts": {
     "dev": "tsx watch src/index.ts",
@@ -19,7 +19,6 @@
     "dotenv": "^16.4.5",
     "drizzle-orm": "^0.30.10",
     "fastify": "^4.26.2",
-    "ioredis": "^5.4.1",
     "jsonwebtoken": "^9.0.2",
     "livekit-server-sdk": "^2.21.0",
     "pg": "^8.11.3",
