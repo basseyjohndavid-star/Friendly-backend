@@ -1,7 +1,7 @@
 import { db } from '../db';
 import { stories, users } from '../db/schema';
 import { HttpError } from '../errors';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 
 export interface StoryOutput {
   id: string;
@@ -45,10 +45,7 @@ export async function getUserStories(userId: string): Promise<StoryOutput[]> {
 export async function deleteStory(storyId: string, userId: string): Promise<void> {
   const [row] = await db
     .delete(stories)
-    .where(
-      eq(stories.id, storyId),
-      eq(stories.userId, userId)
-    )
+    .where(and(eq(stories.id, storyId), eq(stories.userId, userId)))
     .returning();
 
   if (!row) throw new HttpError(404, 'Story not found or not yours');
