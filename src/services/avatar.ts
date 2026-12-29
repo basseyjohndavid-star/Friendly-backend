@@ -1,5 +1,5 @@
-import type { S3Client, PutObjectCommandInput } from '@aws-sdk/client-s3';
 import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
 // If you are using Supabase Storage, replace the implementation below with
 // the Supabase storage signed URL helper.
@@ -24,15 +24,11 @@ export async function getPresignedUrl(userId: string, expiryMinutes = 15): Promi
   const command = new PutObjectCommand({
     Bucket: process.env.AVATAR_BUCKET ?? 'freendly-avatars',
     Key: key,
-    ContentType: 'image/*',
+    ContentType: 'image/png',
     // ACL: 'public-read' // optional if bucket is private and you want to serve via signed URL
   });
 
-  // Presign the command for the specified expiry
-  const presignedUrl = s3.getSignedUrl('putObject', {
-    ...command.input,
-    Expires: expiryMinutes,
-  });
+  const presignedUrl = await getSignedUrl(s3, command, { expiresIn: expiryMinutes * 60 });
 
   return { url: presignedUrl, key };
 }
@@ -41,9 +37,8 @@ export async function getPresignedUrl(userId: string, expiryMinutes = 15): Promi
 export async function handler(request: any, reply: any) {
   const { userId } = request.body as { userId: string };
   if (!userId) {
-    reply.code(400).send({ success: false, error: 'userId required' });
-    return;
+    return reply.code(400).send({ success: false, error: 'userId required' });
   }
   const result = await getPresignedUrl(userId);
-  reply.send({ success: true, url: result.url, key: result.key });
+  return reply.send({ success: true, url: result.url, key: result.key });
 }
