@@ -12,6 +12,8 @@
     "db:migrate": "node dist/db/migrate.js"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1198.0",
+    "@aws-sdk/s3-request-presigner": "^3.1198.0",
     "@fastify/cors": "^9.0.1",
     "bcryptjs": "^2.4.3",
     "dotenv": "^16.4.5",

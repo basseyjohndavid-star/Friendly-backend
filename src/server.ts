@@ -1,7 +1,8 @@
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import cors from '@fastify/cors';
 
-import { pool } from './db';
+import { db, pool } from './db';
+import { messages } from './db/schema';
 import { HttpError } from './errors';
 import { loginUser, registerUser } from './services/auth';
 import { firstZodError, loginSchema, registerSchema } from './validation';
@@ -131,12 +132,10 @@ export function buildServer(): FastifyInstance {
       return reply.code(400).send({ success: false, error: 'conversationId, senderId, and text are required' });
     }
     const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
-    const [newMessage] = await pool.query<
-      { id: string; conversationId: string; senderId: string; text: string; createdAt: Date; expiresAt: Date }
-    >(
-      `INSERT INTO messages (conversationId, senderId, text, createdAt, expiresAt) VALUES ($1, $2, $3, NOW(), $4) RETURNING *`,
-      [conversationId, senderId, text, expiresAt]
-    );
+    const [newMessage] = await db
+      .insert(messages)
+      .values({ conversationId, senderId, text, expiresAt })
+      .returning();
     return { success: true, message: newMessage };
   });
 
@@ -152,14 +151,7 @@ export function buildServer(): FastifyInstance {
   });
 
   // NEW: Avatar upload presign URL route
-  fastify.post('/avatar/presign', async (request, reply) => {
-    const result = await avatarHandler(request, reply);
-    if (result && result.success) {
-      return reply.send(result);
-    }
-    // avatarHandler already sent an error response
-    return;
-  });
+  fastify.post('/avatar/presign', avatarHandler);
 
   return fastify;
 }

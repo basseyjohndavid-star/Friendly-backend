@@ -1,6 +1,6 @@
 import { db } from '../db';
-import { conversations, users } from '../db/schema';
-import { eq, sql } from 'drizzle-orm';
+import { conversations } from '../db/schema';
+import { and, eq, or } from 'drizzle-orm';
 import { HttpError } from '../errors';
 
 export interface ConversationOutput {
@@ -22,7 +22,10 @@ export async function getOrCreateConversation(userAId: string, userBId: string):
     .select()
     .from(conversations)
     .where(
-      sql`((userAId = ${a} AND userBId = ${b}) OR (userAId = ${b} AND userBId = ${a}))`
+      or(
+        and(eq(conversations.userAId, a), eq(conversations.userBId, b)),
+        and(eq(conversations.userAId, b), eq(conversations.userBId, a))
+      )
     )
     .limit(1);
 
