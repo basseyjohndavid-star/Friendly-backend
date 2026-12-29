@@ -6,6 +6,7 @@ import { HttpError } from './errors';
 import { loginUser, registerUser } from './services/auth';
 import { firstZodError, loginSchema, registerSchema } from './validation';
 import { createStory, getUserStories } from './services/stories';
+import { getOrCreateConversation, reportMessage } from './services/conversations';
 
 function parseOrigins(): string[] {
   return (process.env.CORS_ORIGIN ?? '*')
@@ -106,6 +107,48 @@ export function buildServer(): FastifyInstance {
     }
     const storiesList = await getUserStories(userId);
     return { success: true, stories: storiesList };
+  });
+
+  // NEW: Conversation routes
+  fastify.post('/conversations', async (request, reply) => {
+    const { userAId, userBId } = request.body as { userAId: string; userBId: string };
+    if (!userAId || !userBId) {
+      return reply.code(400).send({ success: false, error: 'userAId and userBId required' });
+    }
+    const conversation = await getOrCreateConversation(userAId, userBId);
+    return { success: true, conversation };
+  });
+
+  // Message sending route (adds expiresAt = now + 24h)
+  fastify.post('/messages', async (request, reply) => {
+    const { conversationId, senderId, text } = request.body as {
+      conversationId: string;
+      senderId: string;
+      text: string;
+    };
+    if (!conversationId || !senderId || !text) {
+      return reply.code(400).send({ success: false, error: 'conversationId, senderId, and text are required' });
+    }
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
+    // Insert message; we keep it simple – store senderId as text
+    const [newMessage] = await pool.query<
+      { id: string; conversationId: string; senderId: string; text: string; createdAt: Date; expiresAt: Date }
+    >(
+      `INSERT INTO messages (conversationId, senderId, text, createdAt, expiresAt) VALUES ($1, $2, $3, NOW(), $4) RETURNING *`,
+      [conversationId, senderId, text, expiresAt]
+    );
+    return { success: true, message: newMessage };
+  });
+
+  // Report a message
+  fastify.post('/messages/:id/report', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const { reason } = request.body as { reason: string };
+    if (!reason) {
+      return reply.code(400).send({ success: false, error: 'reason required' });
+    }
+    await reportMessage(id, '<reporter>', reason); // reporterId could be extracted from JWT later
+    return { success: true };
   });
 
   return fastify;
