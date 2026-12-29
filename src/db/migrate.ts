@@ -37,6 +37,20 @@ CREATE TABLE IF NOT EXISTS messages (
   expires_at timestamptz NOT NULL
 );
 
+ALTER TABLE users ADD COLUMN IF NOT EXISTS notifications boolean NOT NULL DEFAULT true;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS privacy_mode text NOT NULL DEFAULT 'public';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_url text;
+
+CREATE TABLE IF NOT EXISTS stories (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  type text NOT NULL,
+  content text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS stories_user_created_idx ON stories (user_id, created_at);
 CREATE INDEX IF NOT EXISTS messages_conversation_created_idx ON messages (conversation_id, created_at);
 CREATE INDEX IF NOT EXISTS conversations_user_a_idx ON conversations (user_a_id);
 CREATE INDEX IF NOT EXISTS conversations_user_b_idx ON conversations (user_b_id);
