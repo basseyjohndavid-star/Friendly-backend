@@ -50,6 +50,14 @@ CREATE TABLE IF NOT EXISTS stories (
   expires_at timestamptz NOT NULL
 );
 
+-- People waiting to be matched. conversation_id is set once someone pairs with them.
+CREATE TABLE IF NOT EXISTS match_queue (
+  user_id uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  conversation_id uuid REFERENCES conversations(id) ON DELETE CASCADE,
+  joined_at timestamptz NOT NULL DEFAULT now(),
+  last_seen timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE INDEX IF NOT EXISTS stories_user_created_idx ON stories (user_id, created_at);
 CREATE INDEX IF NOT EXISTS messages_conversation_created_idx ON messages (conversation_id, created_at);
 CREATE INDEX IF NOT EXISTS conversations_user_a_idx ON conversations (user_a_id);

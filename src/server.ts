@@ -10,6 +10,7 @@ import { createStory, getUserStories } from './services/stories';
 import { getOrCreateConversation, reportMessage } from './services/conversations';
 import { getPresignedUrl } from './services/avatar';
 import { createCallToken } from './services/call';
+import { findMatch, leaveQueue } from './services/match';
 import { isUuid, requireMember, requireSameAgeGroup, requireUser } from './guard';
 import { eq } from 'drizzle-orm';
 
@@ -40,7 +41,7 @@ export function buildServer(): FastifyInstance {
       }
       callback(null, false);
     },
-    methods: ['GET', 'POST', 'OPTIONS'],
+    methods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],
   });
 
@@ -124,6 +125,13 @@ export function buildServer(): FastifyInstance {
     if (!isUuid(userBId) || userBId === userId) throw new HttpError(400, 'userBId required');
     await requireSameAgeGroup(userId, userBId);
     return { success: true, conversation: await getOrCreateConversation(userId, userBId) };
+  }));
+
+  // Matchmaking: POST joins or checks the queue, DELETE leaves it.
+  fastify.post('/queue', guarded(async (userId) => ({ success: true, ...(await findMatch(userId)) })));
+  fastify.delete('/queue', guarded(async (userId) => {
+    await leaveQueue(userId);
+    return { success: true };
   }));
 
   fastify.post('/conversations/:id/call-token', guarded(async (userId, request) => {
