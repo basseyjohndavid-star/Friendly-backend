@@ -7,6 +7,7 @@ import { loginUser, registerUser } from './services/auth';
 import { firstZodError, loginSchema, registerSchema } from './validation';
 import { createStory, getUserStories } from './services/stories';
 import { getOrCreateConversation, reportMessage } from './services/conversations';
+import { handler as avatarHandler } from './services/avatar';
 
 function parseOrigins(): string[] {
   return (process.env.CORS_ORIGIN ?? '*')
@@ -130,7 +131,6 @@ export function buildServer(): FastifyInstance {
       return reply.code(400).send({ success: false, error: 'conversationId, senderId, and text are required' });
     }
     const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
-    // Insert message; we keep it simple – store senderId as text
     const [newMessage] = await pool.query<
       { id: string; conversationId: string; senderId: string; text: string; createdAt: Date; expiresAt: Date }
     >(
@@ -149,6 +149,16 @@ export function buildServer(): FastifyInstance {
     }
     await reportMessage(id, '<reporter>', reason); // reporterId could be extracted from JWT later
     return { success: true };
+  });
+
+  // NEW: Avatar upload presign URL route
+  fastify.post('/avatar/presign', async (request, reply) => {
+    const result = await avatarHandler(request, reply);
+    if (result && result.success) {
+      return reply.send(result);
+    }
+    // avatarHandler already sent an error response
+    return;
   });
 
   return fastify;
