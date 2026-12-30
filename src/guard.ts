@@ -49,8 +49,8 @@ export async function requireSameAgeGroup(userAId: string, userBId: string): Pro
   }
 }
 
-/** Voice calls stay off for 13-17 until they are formally approved. */
+/** Voice calls and stories stay off for 13-17 until they are formally approved. */
 export async function requireAdult(userId: string): Promise<void> {
   const [row] = await db.select({ ageGroup: users.ageGroup }).from(users).where(eq(users.id, userId)).limit(1);
-  if (row?.ageGroup !== '18+') throw new HttpError(403, 'Voice calls are not available on your account yet');
+  if (row?.ageGroup !== '18+') throw new HttpError(403, 'This is not available on your account yet');
 }

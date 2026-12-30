@@ -5,6 +5,7 @@ import { pool } from './db';
 import { runMigrations } from './db/migrate';
 import { attachChatIO } from './services/chat';
 import { deleteExpiredMessages } from './services/conversations';
+import { deleteExpiredStories } from './services/stories';
 import { buildServer } from './server';
 
 async function main() {
@@ -17,7 +18,8 @@ async function main() {
 
   await runMigrations();
 
-  const purge = () => deleteExpiredMessages().catch((error) => console.error('Message purge failed:', error.message));
+  const purge = () =>
+    Promise.all([deleteExpiredMessages(), deleteExpiredStories()]).catch((error) => console.error('Purge failed:', error.message));
   await purge();
   setInterval(purge, 60 * 60 * 1000).unref();
 

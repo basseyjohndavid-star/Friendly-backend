@@ -4,15 +4,11 @@ import { HttpError } from '../errors';
 /** A waiting person who has not polled for this long has left (the app polls every 3s). */
 const STALE_AFTER = '15 seconds';
 
-/** Keep in step with the choices on the app's queue screen. "any" means the person chose to broaden. */
-const PURPOSES = ['talk', 'friends', 'deep', 'fun', 'listen', 'lounge'];
-
 /**
  * Join the queue, or check on it: the app calls this repeatedly while waiting.
  * Only people in the same age group (13-17 or 18+) are ever paired.
  */
-export async function findMatch(userId: string, requested?: unknown): Promise<{ conversationId: string | null }> {
-  const purpose = typeof requested === 'string' && PURPOSES.includes(requested) ? requested : 'any';
+export async function findMatch(userId: string): Promise<{ conversationId: string | null }> {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -20,7 +16,7 @@ export async function findMatch(userId: string, requested?: unknown): Promise<{ 
     await client.query(`SELECT pg_advisory_xact_lock(hashtext('matchmaking'))`);
     await client.query(`DELETE FROM match_queue WHERE last_seen < now() - interval '${STALE_AFTER}'`);
 
-    const conversationId = await decide(client.query.bind(client), userId, purpose);
+    const conversationId = await decide(client.query.bind(client), userId);
     await client.query('COMMIT');
     return { conversationId };
   } catch (error) {
@@ -33,8 +29,7 @@ export async function findMatch(userId: string, requested?: unknown): Promise<{ 
 
 async function decide(
   query: (sql: string, values: string[]) => Promise<{ rows: Record<string, string | null>[] }>,
-  userId: string,
-  purpose: string
+  userId: string
 ): Promise<string | null> {
   // Someone else may have paired with us since the last check.
   const mine = await query('SELECT conversation_id FROM match_queue WHERE user_id = $1', [userId]);
@@ -48,20 +43,20 @@ async function decide(
 
   const partner = await query(
     `SELECT q.user_id FROM match_queue q JOIN users u ON u.id = q.user_id
-     WHERE q.conversation_id IS NULL AND q.user_id <> $1 AND u.age_group = $2 AND q.purpose = $3
+     WHERE q.conversation_id IS NULL AND q.user_id <> $1 AND u.age_group = $2
        AND NOT EXISTS (
          SELECT 1 FROM reports r
          WHERE (r.reporter_id = $1 AND r.reported_user_id = q.user_id)
             OR (r.reporter_id = q.user_id AND r.reported_user_id = $1))
      ORDER BY q.joined_at LIMIT 1`,
-    [userId, me.rows[0].age_group as string, purpose]
+    [userId, me.rows[0].age_group as string]
   );
 
   if (!partner.rows[0]) {
     await query(
-      `INSERT INTO match_queue (user_id, purpose) VALUES ($1, $2)
-       ON CONFLICT (user_id) DO UPDATE SET last_seen = now(), purpose = $2`,
-      [userId, purpose]
+      `INSERT INTO match_queue (user_id) VALUES ($1)
+       ON CONFLICT (user_id) DO UPDATE SET last_seen = now()`,
+      [userId]
     );
     return null;
   }

@@ -5,7 +5,7 @@ import { pool } from './db';
 import { HttpError } from './errors';
 import { loginUser, registerUser } from './services/auth';
 import { firstZodError, loginSchema, registerSchema } from './validation';
-import { createStory, getUserStories } from './services/stories';
+import { createStory, deleteStory, getStory, listStories, reportStory } from './services/stories';
 import { endConversation, getChat, getOrCreateConversation, reportMessage, sendMessage } from './services/conversations';
 import { getPresignedUrl } from './services/avatar';
 import { createCallToken } from './services/call';
@@ -106,16 +106,26 @@ export function buildServer(): FastifyInstance {
 
   fastify.post('/stories', guarded(async (userId, request) => {
     const { type, content } = body(request);
-    if ((type !== 'text' && type !== 'voice') || !content) {
-      throw new HttpError(400, 'type and content required');
-    }
     return { success: true, story: await createStory(userId, type, content) };
   }));
 
-  fastify.get('/stories', guarded(async (userId, request) => {
-    const owner = (request.query as { userId?: string }).userId ?? userId;
-    if (!isUuid(owner)) throw new HttpError(400, 'Invalid userId');
-    return { success: true, stories: await getUserStories(owner) };
+  fastify.get('/stories', guarded(async (userId) => ({ success: true, stories: await listStories(userId) })));
+
+  const storyId = (request: FastifyRequest) => (request.params as { id: string }).id;
+
+  fastify.get('/stories/:id', guarded(async (userId, request) => ({
+    success: true,
+    story: await getStory(storyId(request), userId),
+  })));
+
+  fastify.delete('/stories/:id', guarded(async (userId, request) => {
+    await deleteStory(storyId(request), userId);
+    return { success: true };
+  }));
+
+  fastify.post('/stories/:id/report', guarded(async (userId, request) => {
+    await reportStory(storyId(request), userId, body(request).reason);
+    return { success: true };
   }));
 
   fastify.post('/conversations', guarded(async (userId, request) => {
@@ -126,10 +136,7 @@ export function buildServer(): FastifyInstance {
   }));
 
   // Matchmaking: POST joins or checks the queue, DELETE leaves it.
-  fastify.post('/queue', guarded(async (userId, request) => ({
-    success: true,
-    ...(await findMatch(userId, body(request).purpose)),
-  })));
+  fastify.post('/queue', guarded(async (userId) => ({ success: true, ...(await findMatch(userId)) })));
   fastify.delete('/queue', guarded(async (userId) => {
     await leaveQueue(userId);
     return { success: true };

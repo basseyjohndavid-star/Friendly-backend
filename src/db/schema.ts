@@ -59,7 +59,6 @@ export const matchQueue = pgTable('match_queue', {
     .primaryKey()
     .references(() => users.id, { onDelete: 'cascade' }),
   conversationId: uuid('conversation_id').references(() => conversations.id, { onDelete: 'cascade' }),
-  purpose: text('purpose').notNull().default('any'),
   joinedAt: timestamp('joined_at', { withTimezone: true }).notNull().defaultNow(),
   lastSeen: timestamp('last_seen', { withTimezone: true }).notNull().defaultNow(),
 });

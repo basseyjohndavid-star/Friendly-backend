@@ -58,8 +58,6 @@ CREATE TABLE IF NOT EXISTS match_queue (
   last_seen timestamptz NOT NULL DEFAULT now()
 );
 
-ALTER TABLE match_queue ADD COLUMN IF NOT EXISTS purpose text NOT NULL DEFAULT 'any';
-
 -- Safety reports. No foreign keys, and the message text is copied, so the evidence
 -- outlives message expiry and account deletion.
 CREATE TABLE IF NOT EXISTS reports (
