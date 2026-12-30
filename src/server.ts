@@ -1,18 +1,16 @@
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import cors from '@fastify/cors';
 
-import { db, pool } from './db';
-import { messages } from './db/schema';
+import { pool } from './db';
 import { HttpError } from './errors';
 import { loginUser, registerUser } from './services/auth';
 import { firstZodError, loginSchema, registerSchema } from './validation';
 import { createStory, getUserStories } from './services/stories';
-import { getOrCreateConversation, reportMessage } from './services/conversations';
+import { endConversation, getChat, getOrCreateConversation, reportMessage, sendMessage } from './services/conversations';
 import { getPresignedUrl } from './services/avatar';
 import { createCallToken } from './services/call';
 import { findMatch, leaveQueue } from './services/match';
-import { isUuid, requireMember, requireSameAgeGroup, requireUser } from './guard';
-import { eq } from 'drizzle-orm';
+import { isUuid, requireAdult, requireMember, requireSameAgeGroup, requireUser } from './guard';
 
 function parseOrigins(): string[] {
   return (process.env.CORS_ORIGIN ?? '*')
@@ -128,7 +126,10 @@ export function buildServer(): FastifyInstance {
   }));
 
   // Matchmaking: POST joins or checks the queue, DELETE leaves it.
-  fastify.post('/queue', guarded(async (userId) => ({ success: true, ...(await findMatch(userId)) })));
+  fastify.post('/queue', guarded(async (userId, request) => ({
+    success: true,
+    ...(await findMatch(userId, body(request).purpose)),
+  })));
   fastify.delete('/queue', guarded(async (userId) => {
     await leaveQueue(userId);
     return { success: true };
@@ -139,32 +140,30 @@ export function buildServer(): FastifyInstance {
     const conversation = await requireMember(id, userId);
     if (conversation.endedAt) throw new HttpError(410, 'This conversation has ended');
     await requireSameAgeGroup(conversation.userAId, conversation.userBId);
+    await requireAdult(userId);
     return { success: true, ...(await createCallToken(conversation.id, userId)) };
   }));
 
-  // Message sending route (adds expiresAt = now + 24h)
+  fastify.get('/conversations/:id', guarded(async (userId, request) => {
+    const { id } = request.params as { id: string };
+    return { success: true, ...(await getChat(id, userId)) };
+  }));
+
+  fastify.post('/conversations/:id/end', guarded(async (userId, request) => {
+    const { id } = request.params as { id: string };
+    await endConversation(id, userId);
+    return { success: true };
+  }));
+
+  // Message sending route (messages expire after 24 hours)
   fastify.post('/messages', guarded(async (userId, request) => {
     const { conversationId, text } = body(request);
-    if (!conversationId || !text) throw new HttpError(400, 'conversationId and text are required');
-    await requireMember(conversationId, userId);
-    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
-    const [newMessage] = await db
-      .insert(messages)
-      .values({ conversationId, senderId: userId, text, expiresAt })
-      .returning();
-    return { success: true, message: newMessage };
+    return { success: true, message: await sendMessage(conversationId, userId, text) };
   }));
 
   fastify.post('/messages/:id/report', guarded(async (userId, request) => {
     const { id } = request.params as { id: string };
-    const { reason } = body(request);
-    if (!reason) throw new HttpError(400, 'reason required');
-    const [message] = isUuid(id)
-      ? await db.select().from(messages).where(eq(messages.id, id)).limit(1)
-      : [];
-    if (!message) throw new HttpError(404, 'Message not found');
-    await requireMember(message.conversationId, userId);
-    await reportMessage(id, userId, reason);
+    await reportMessage(id, userId, body(request).reason);
     return { success: true };
   }));
 

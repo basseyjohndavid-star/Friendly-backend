@@ -58,6 +58,23 @@ CREATE TABLE IF NOT EXISTS match_queue (
   last_seen timestamptz NOT NULL DEFAULT now()
 );
 
+ALTER TABLE match_queue ADD COLUMN IF NOT EXISTS purpose text NOT NULL DEFAULT 'any';
+
+-- Safety reports. No foreign keys, and the message text is copied, so the evidence
+-- outlives message expiry and account deletion.
+CREATE TABLE IF NOT EXISTS reports (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  reporter_id uuid NOT NULL,
+  reported_user_id uuid NOT NULL,
+  conversation_id uuid NOT NULL,
+  message_id uuid NOT NULL,
+  message_text text NOT NULL,
+  reason text NOT NULL,
+  status text NOT NULL DEFAULT 'open',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (reporter_id, message_id)
+);
+
 CREATE INDEX IF NOT EXISTS stories_user_created_idx ON stories (user_id, created_at);
 CREATE INDEX IF NOT EXISTS messages_conversation_created_idx ON messages (conversation_id, created_at);
 CREATE INDEX IF NOT EXISTS conversations_user_a_idx ON conversations (user_a_id);

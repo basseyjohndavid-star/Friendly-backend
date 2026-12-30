@@ -1,4 +1,4 @@
-import { pgTable, uuid, text, timestamp, boolean } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, text, timestamp, boolean, unique } from 'drizzle-orm/pg-core';
 
 export const users = pgTable('users', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -59,6 +59,22 @@ export const matchQueue = pgTable('match_queue', {
     .primaryKey()
     .references(() => users.id, { onDelete: 'cascade' }),
   conversationId: uuid('conversation_id').references(() => conversations.id, { onDelete: 'cascade' }),
+  purpose: text('purpose').notNull().default('any'),
   joinedAt: timestamp('joined_at', { withTimezone: true }).notNull().defaultNow(),
   lastSeen: timestamp('last_seen', { withTimezone: true }).notNull().defaultNow(),
 });
+
+// Safety reports; see migrate.ts for why there are no foreign keys.
+export const reports = pgTable('reports', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  reporterId: uuid('reporter_id').notNull(),
+  reportedUserId: uuid('reported_user_id').notNull(),
+  conversationId: uuid('conversation_id').notNull(),
+  messageId: uuid('message_id').notNull(),
+  messageText: text('message_text').notNull(),
+  reason: text('reason').notNull(),
+  status: text('status').notNull().default('open'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  once: unique().on(table.reporterId, table.messageId),
+}));

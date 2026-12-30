@@ -1,8 +1,6 @@
 import { Server, Socket } from 'socket.io';
-import { randomUUID } from 'crypto';
-import { db } from '../db';
-import { messages } from '../db/schema';
 import { requireMember, verifyToken } from '../guard';
+import { sendMessage } from './conversations';
 
 export function attachChatIO(io: Server) {
   io.use((socket, next) => {
@@ -31,19 +29,7 @@ export function attachChatIO(io: Server) {
       async (payload: { conversationId: string; text: string; clientIdempotencyKey?: string }, ack?: (res: unknown) => void) => {
         try {
           const { conversationId, text, clientIdempotencyKey } = payload;
-          await requireMember(conversationId, socket.data.userId);
-          const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
-          const [msg] = await db
-            .insert(messages)
-            .values({
-              id: randomUUID(),
-              conversationId,
-              senderId: socket.data.userId,
-              text,
-              clientIdempotencyKey: clientIdempotencyKey ?? randomUUID(),
-              expiresAt,
-            })
-            .returning();
+          const msg = await sendMessage(conversationId, socket.data.userId, text, clientIdempotencyKey);
 
           io.to(`room:${conversationId}`).emit('receive-message', {
             id: msg.id,
