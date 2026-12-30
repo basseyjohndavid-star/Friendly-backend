@@ -11,6 +11,7 @@ import { getOrCreateConversation, reportMessage } from './services/conversations
 import { getPresignedUrl } from './services/avatar';
 import { createCallToken } from './services/call';
 import { findMatch, leaveQueue } from './services/match';
+import { getOtherName, getProfile, listConversations, listMessages } from './services/history';
 import { isUuid, requireMember, requireSameAgeGroup, requireUser } from './guard';
 import { eq } from 'drizzle-orm';
 
@@ -125,6 +126,28 @@ export function buildServer(): FastifyInstance {
     if (!isUuid(userBId) || userBId === userId) throw new HttpError(400, 'userBId required');
     await requireSameAgeGroup(userId, userBId);
     return { success: true, conversation: await getOrCreateConversation(userId, userBId) };
+  }));
+
+  fastify.get('/me', guarded(async (userId) => {
+    const user = await getProfile(userId);
+    if (!user) throw new HttpError(401, 'Please log in');
+    return { success: true, user };
+  }));
+
+  fastify.get('/conversations', guarded(async (userId) => ({
+    success: true,
+    conversations: await listConversations(userId),
+  })));
+
+  fastify.get('/conversations/:id/messages', guarded(async (userId, request) => {
+    const { id } = request.params as { id: string };
+    const conversation = await requireMember(id, userId);
+    return {
+      success: true,
+      name: await getOtherName(id, userId),
+      ended: Boolean(conversation.endedAt),
+      messages: await listMessages(id),
+    };
   }));
 
   // Matchmaking: POST joins or checks the queue, DELETE leaves it.

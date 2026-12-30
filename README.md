@@ -17,6 +17,9 @@ Node.js + TypeScript + Fastify API for the Freendly / Friendly app.
 | GET | `/health` | No | Health check; pings PostgreSQL and returns 200 or 503 |
 | POST | `/auth/register` | No | Create an account and return a JWT |
 | POST | `/auth/login` | No | Log in and return a JWT |
+| GET | `/me` | Yes | Your own account |
+| GET | `/conversations` | Yes | Your conversations with the last unexpired message |
+| GET | `/conversations/:id/messages` | Yes | Unexpired messages, members only |
 
 ### Register
 
