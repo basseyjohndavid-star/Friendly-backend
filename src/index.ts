@@ -4,6 +4,7 @@ import { Server } from 'socket.io';
 import { pool } from './db';
 import { runMigrations } from './db/migrate';
 import { attachChatIO } from './services/chat';
+import { purgeExpired } from './routes';
 import { buildServer } from './server';
 
 async function main() {
@@ -31,6 +32,10 @@ async function main() {
   });
 
   attachChatIO(io);
+
+  const purge = () => purgeExpired((sql) => pool.query(sql)).catch((error) => fastify.log.error(error));
+  void purge();
+  setInterval(purge, 10 * 60 * 1000).unref();
 
   fastify.log.info(`Freendly backend listening on port ${port}`);
 
