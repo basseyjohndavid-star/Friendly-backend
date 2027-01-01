@@ -17,9 +17,22 @@ Node.js + TypeScript + Fastify API for the Freendly / Friendly app.
 | GET | `/health` | No | Health check; pings PostgreSQL and returns 200 or 503 |
 | POST | `/auth/register` | No | Create an account and return a JWT |
 | POST | `/auth/login` | No | Log in and return a JWT |
-| GET | `/me` | Yes | Your own account |
-| GET | `/conversations` | Yes | Your conversations with the last unexpired message |
-| GET | `/conversations/:id/messages` | Yes | Unexpired messages, members only |
+| | `/me`, `/username`, `/verification/*`, `/account/*` | Yes | Profile, settings, verification, data requests |
+| | `/queue`, `/conversations/*`, `/calls/*` | Yes | Matching, chat, call invites |
+| | `/groups/*`, `/stories/*`, `/moderation/*` | Yes | Groups, stories, moderation |
+
+The full list is in `src/routes.ts`.
+
+### Optional settings
+
+| Variable | Effect |
+| --- | --- |
+| `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | Voice calls. Without them calls answer 503. |
+| `MODERATOR_EMAILS` | Comma-separated accounts that can open the moderation console. Register each account first. |
+| `GROUP_IMAGES_ENABLED` | `true` releases image sharing in adult groups. Off by default. |
+| `VERIFICATION_URL`, `VERIFICATION_WEBHOOK_SECRET` | Verification provider handoff and signed callback. |
+
+`npm test` runs the end-to-end checks against a running server (see `test/e2e.ts`).
 
 ### Register
 
@@ -63,7 +76,7 @@ npm run dev            # http://localhost:3000
 ```
 
 The server creates the tables automatically on startup (`runMigrations()` in `src/index.ts`).
-`npm run db:push` is also available if you want drizzle-kit to push `src/db/schema.ts` directly.
+`src/db/migrate.ts` is the source of truth for the schema.
 
 ## Deploy to Railway (step by step)
 

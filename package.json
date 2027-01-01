@@ -8,7 +8,7 @@
     "build": "tsc",
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
-    "db:push": "drizzle-kit push",
+    "test": "tsx test/e2e.ts",
     "db:migrate": "node dist/db/migrate.js"
   },
   "dependencies": {
@@ -31,6 +31,7 @@
     "@types/node": "^20.11.30",
     "@types/pg": "^8.11.4",
     "drizzle-kit": "^0.20.14",
+    "socket.io-client": "^4.8.4",
     "tsx": "^4.7.1",
     "typescript": "^5.4.3"
   },
